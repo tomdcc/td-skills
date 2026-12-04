@@ -7,7 +7,7 @@
 # script works on Apple Silicon or Intel and for any user. Idempotent — re-run
 # it any time to regenerate and reload.
 #
-# Usage:  ./install-daemon.sh            # install + load, port 8080
+# Usage:  ./install-daemon.sh            # install + load, port 47823
 #         AOE_SERVE_PORT=9000 ./install-daemon.sh
 #         ./install-daemon.sh --uninstall
 #
@@ -46,7 +46,7 @@ fi
 
 BREW_PREFIX="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
 PATH_ENV="$CLAUDE_DIR:$BREW_PREFIX/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-PORT="${AOE_SERVE_PORT:-8080}"
+PORT="${AOE_SERVE_PORT:-47823}"
 
 mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 

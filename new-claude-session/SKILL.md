@@ -21,7 +21,7 @@ Start a new personal Claude session. Args: a session name, an optional directory
 
    **AoE** (default when installed — see the `aoe-session` skill for full detail and one-time profile setup): resolve the profile for the current account (match `${CLAUDE_CONFIG_DIR:-$HOME/.claude}` to a profile's `CLAUDE_CONFIG_DIR`, or `$AGENT_OF_EMPIRES_PROFILE`, or `--profile`), ensure the single daemon is up, then:
    ```
-   if aoe url >/dev/null 2>&1; then :; else aoe serve --daemon; fi
+   if aoe url >/dev/null 2>&1; then :; else aoe serve --daemon --port "${AOE_SERVE_PORT:-47823}"; fi
    id=$(aoe add "<directory>" -t "<name>" -p "<profile>" -g "<group>" --cmd claude ${allow_remote:+--extra-args "--remote-control <name>"} | awk '$1 == "ID:" { print $2 }')
    aoe session start "$id" -p "<profile>"
    # tmux name: do NOT build it from the title (aoe shortens long titles); match the ID prefix

@@ -50,7 +50,7 @@ Args: an issue number or a description, plus an optional launcher flag (e.g. `/r
 
    **AoE** (default when installed — see the `aoe-session` skill): resolve the profile for the current account, ensure the single daemon is up, then create the session, pin the exact transcript id, and start it:
    ```
-   if aoe url >/dev/null 2>&1; then :; else aoe serve --daemon; fi
+   if aoe url >/dev/null 2>&1; then :; else aoe serve --daemon --port "${AOE_SERVE_PORT:-47823}"; fi
    id=$(aoe add "<cwd>" -t "<session-name>" -p "<profile>" -g "<group>" --cmd claude ${allow_remote:+--extra-args "--remote-control <session-name>"} | awk '$1 == "ID:" { print $2 }')
    aoe session set-session-id "$id" "<session-id>" -p "<profile>"   # pin the exact conversation
    aoe session start "$id" -p "<profile>"

@@ -209,7 +209,7 @@ aoe profile list 2>&1 | sed 's/^/  /'
 if [ "${1:-}" = "--verify" ]; then
   echo
   echo "Verifying env injection (needs the serve daemon)..."
-  aoe url >/dev/null 2>&1 || { echo "  no daemon — starting one for the check"; aoe serve --daemon >/dev/null 2>&1; sleep 2; }
+  aoe url >/dev/null 2>&1 || { echo "  no daemon — starting one for the check"; aoe serve --daemon --port "${AOE_SERVE_PORT:-47823}" >/dev/null 2>&1; sleep 2; }
 
   # aoe >= 1.20 refuses to launch any host session until agent hooks are
   # approved once per installation. Approval lets aoe write hooks into every

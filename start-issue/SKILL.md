@@ -51,7 +51,7 @@ Set up a worktree and Claude session for a GitHub issue. The args are the issue 
 
    **AoE** (default when installed — see the `aoe-session` skill for full detail and one-time profile setup): resolve the profile for the current account (match `${CLAUDE_CONFIG_DIR:-$HOME/.claude}` to a profile's `CLAUDE_CONFIG_DIR`, or `$AGENT_OF_EMPIRES_PROFILE`, or `--profile`), ensure the single daemon is up, then:
    ```
-   if aoe url >/dev/null 2>&1; then :; else aoe serve --daemon; fi
+   if aoe url >/dev/null 2>&1; then :; else aoe serve --daemon --port "${AOE_SERVE_PORT:-47823}"; fi
    id=$(aoe add "<worktree-path>" -t "<session-name>" -p "<profile>" -g "<repo>" --cmd claude ${allow_remote:+--extra-args "--remote-control <session-name>"} | awk '$1 == "ID:" { print $2 }')
    aoe session start "$id" -p "<profile>"
    # tmux name: do NOT build it from the title (aoe shortens long titles); match the ID prefix

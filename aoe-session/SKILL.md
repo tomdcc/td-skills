@@ -37,10 +37,10 @@ Add a profile with `aoe profile create <name>` then write its `config.toml` — 
 
 ## The serve daemon (single, global)
 
-There is **one** daemon for all profiles (single `~/.agent-of-empires/serve.pid`, port 8080); starting a second is refused. Ensure it before launching:
+There is **one** daemon for all profiles (single `~/.agent-of-empires/serve.pid`, port 47823 — not aoe's default 8080, which is too commonly taken; `AOE_SERVE_PORT` overrides); starting a second is refused. Ensure it before launching:
 
 ```sh
-if aoe url >/dev/null 2>&1; then :; else aoe serve --daemon; fi   # add --remote to expose via Tailscale/Cloudflare
+if aoe url >/dev/null 2>&1; then :; else aoe serve --daemon --port "${AOE_SERVE_PORT:-47823}"; fi   # add --remote to expose via Tailscale/Cloudflare
 aoe url            # prints the dashboard URL; exits non-zero when down
 ```
 Leave it running across sessions; do not stop it on exit. `aoe serve --stop` stops it, `aoe killall` tears down everything.
@@ -50,7 +50,7 @@ Leave it running across sessions; do not stop it on exit. `aoe serve --stop` sto
 `install-daemon.sh` (in this skill dir) installs a launchd LaunchAgent (`~/Library/LaunchAgents/com.tomdunstan.aoe-serve.plist`) that starts the daemon at login and restarts it on crash. It resolves machine-specific paths at runtime (Homebrew prefix, the real `claude` bin dir avoiding cmux shims, `$HOME`), so it is portable across macOS machines and re-runnable:
 
 ```sh
-./install-daemon.sh                 # install + load (port 8080; AOE_SERVE_PORT overrides)
+./install-daemon.sh                 # install + load (port 47823; AOE_SERVE_PORT overrides)
 ./install-daemon.sh --uninstall     # bootout + remove the plist
 ```
 
