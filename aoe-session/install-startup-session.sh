@@ -14,7 +14,7 @@
 # Usage:  ./install-startup-session.sh <session-name> [directory] [profile]
 #         ./install-startup-session.sh --uninstall <session-name>
 #
-#   session-name  aoe session title (also the --remote-control name)
+#   session-name  aoe session title (also the Remote Control name, via aoe-claude-rc.sh)
 #   directory     cwd for the session (created if missing). Omit, or pass "" to
 #                 set a profile, for the default ~/scratch/<profile>-claude-scratch,
 #                 so scratch sessions under different profiles (accounts) never
@@ -89,7 +89,10 @@ CD_COMMON="\$(git -C "\$DIR" rev-parse --path-format=absolute --git-common-dir 2
 if [ -n "\$CD_COMMON" ]; then GROUP="\$(basename "\$(dirname "\$CD_COMMON")")"; else GROUP="\$(basename "\$DIR")"; fi
 
 if [ "\$allow_remote" = "1" ]; then
-  ADD_OUT="\$(aoe add "\$DIR" -t "\$NAME" -p "\$PROFILE" -g "\$GROUP" --cmd claude --extra-args "--remote-control \$NAME")"
+  # Remote Control through the wrapper, never --extra-args: aoe cannot track the
+  # conversation of a session whose extra args carry --remote-control, so it would
+  # come back fresh on every restart (see SKILL.md, "Remote Control").
+  ADD_OUT="\$(aoe add "\$DIR" -t "\$NAME" -p "\$PROFILE" -g "\$GROUP" --cmd claude --cmd-override "\$CFG/skills/aoe-session/aoe-claude-rc.sh")"
 else
   ADD_OUT="\$(aoe add "\$DIR" -t "\$NAME" -p "\$PROFILE" -g "\$GROUP" --cmd claude)"
 fi

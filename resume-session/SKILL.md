@@ -41,7 +41,7 @@ Args: an issue number or a description, plus an optional launcher flag (e.g. `/r
 5. **Determine the launcher** (same rule as new-claude-session; precedence: explicit flag → AoE default → tmux/cmux fallback):
    - First compute `allow_remote` = `restrictions.allow_remote_control.allowed` from `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/policy-limits.json` (**true when the file is absent**).
    - Explicit override wins: `--aoe` forces AoE; `--tmux` forces tmux; `--cmux` forces cmux; `--no-aoe` skips AoE and applies the fallback rule.
-   - **Default = AoE** when `aoe` is installed (`command -v aoe`); pass `--remote-control` only if `allow_remote`.
+   - **Default = AoE** when `aoe` is installed (`command -v aoe`); turn Remote Control on only if `allow_remote`, through the `aoe-claude-rc.sh` wrapper (never `--extra-args`).
    - **Fallback** (no `aoe`, or `--no-aoe`): `allow_remote` true → **tmux** (with `--remote-control`); false → **cmux** (no `--remote-control`).
 
 6. **Derive the session name.** For a **worktree** cwd, use its basename (e.g. `.../251-hybrid-native-gdb-reload` → `251-hybrid-native-gdb-reload`). For a **non-worktree** cwd (a main checkout / plain dir) the basename is just the repo — which is now the *group* (see the `aoe-session` skill), so it won't distinguish this session; instead coin a short meaningful title from the transcript's topic (the first user message gathered in step 3), e.g. a `dv-release` session about issue #67440 → `67440-status-check`. If the topic is genuinely unclear, ask the user for a title rather than guessing. If a live tmux/cmux session of the chosen name already exists, suffix `-2`, `-3`, … so the relaunch doesn't collide.
@@ -51,13 +51,14 @@ Args: an issue number or a description, plus an optional launcher flag (e.g. `/r
    **AoE** (default when installed — see the `aoe-session` skill): resolve the profile for the current account, ensure the single daemon is up, then create the session, pin the exact transcript id, and start it:
    ```
    if aoe url >/dev/null 2>&1; then :; else aoe serve --daemon --port "${AOE_SERVE_PORT:-47823}"; fi
-   id=$(aoe add "<cwd>" -t "<session-name>" -p "<profile>" -g "<group>" --cmd claude ${allow_remote:+--extra-args "--remote-control <session-name>"} | awk '$1 == "ID:" { print $2 }')
+   rc_wrapper="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/aoe-session/aoe-claude-rc.sh"; rc=(); [ -n "$allow_remote" ] && rc=(--cmd-override "$rc_wrapper")
+   id=$(aoe add "<cwd>" -t "<session-name>" -p "<profile>" -g "<group>" --cmd claude "${rc[@]}" | awk '$1 == "ID:" { print $2 }')
    aoe session set-session-id "$id" "<session-id>" -p "<profile>"   # pin the exact conversation
    aoe session start "$id" -p "<profile>"
    # tmux name: do NOT build it from the title (aoe shortens long titles); match the ID prefix
    tmux_sess=$(tmux ls -F '#S' | grep -- "_${id:0:8}\$")
    ```
-   Address the session by **`$id`** (aoe's session ID, not the Claude `<session-id>`), not its title: a title can match a trashed or duplicate session. Include `--extra-args "--remote-control <session-name>"` **only when `allow_remote`**; send no prompt. `-g "<group>"` files the session under its **base repo**, derived from `<cwd>` via git (see the `aoe-session` skill). (`aoe session import "<cwd>" -p "<profile>"` is the scan-based alternative when you don't already have the exact id.) Report the dashboard URL from `aoe url`.
+   Address the session by **`$id`** (aoe's session ID, not the Claude `<session-id>`), not its title: a title can match a trashed or duplicate session. Under AoE, Remote Control comes from the `aoe-claude-rc.sh` wrapper as the command override, **only when `allow_remote`**; never put `--remote-control` (or any Claude flag) in `--extra-args`, or aoe cannot track the conversation and the session restarts fresh (see the `aoe-session` skill, "Remote Control"); send no prompt. `-g "<group>"` files the session under its **base repo**, derived from `<cwd>` via git (see the `aoe-session` skill). (`aoe session import "<cwd>" -p "<profile>"` is the scan-based alternative when you don't already have the exact id.) Report the dashboard URL from `aoe url`.
 
    **tmux** (with remote control):
    ```
@@ -75,6 +76,6 @@ Args: an issue number or a description, plus an optional launcher flag (e.g. `/r
 8. **Report back** with:
    - Which session was resumed (id + a one-line summary of its first user message) and why it was chosen
    - The working directory
-   - AoE: the profile/account used, whether `--remote-control` was passed, the dashboard URL (`aoe url`), and how to attach: `tmux attach -t "$tmux_sess"` (resolved from the ID, not built from the title) or `aoe -p <profile>`
+   - AoE: the profile/account used, whether Remote Control is on, the dashboard URL (`aoe url`), and how to attach: `tmux attach -t "$tmux_sess"` (resolved from the ID, not built from the title) or `aoe -p <profile>`
    - tmux: the session name and how to attach: `tmux attach -t <session-name>`
    - cmux: the workspace name

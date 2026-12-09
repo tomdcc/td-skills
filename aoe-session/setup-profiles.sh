@@ -114,6 +114,23 @@ install_no_attribution() {
   echo "  attribution: turned off in $settings"
 }
 
+# [session] block for a profile's config.toml. Declares that the `claude` tool runs
+# Claude Code against this account's config dir. aoe needs that declaration before it
+# will track or pin the conversation of a session launched through a wrapper command,
+# which is how sessions get Remote Control (aoe-claude-rc.sh, passed as
+# --cmd-override): aoe refuses to manage a conversation whose --extra-args carry
+# --remote-control. The value only tells aoe where the conversations live; it does not
+# export CLAUDE_CONFIG_DIR (verified: a default-account session still runs with it
+# unset).
+session_block() {
+  cat <<EOS
+
+[session]
+agent_execution_as = { "claude" = "claude" }
+agent_config_dir = { "claude" = "$1" }
+EOS
+}
+
 for entry in "${PROFILES[@]}"; do
   name="${entry%%=*}"
   cfgdir="${entry#*=}"
@@ -149,6 +166,7 @@ environment = [
   "AGENT_OF_EMPIRES_PROFILE=$name",   # self-reference so nested aoe spawns inherit the account
   "NODE_OPTIONS=",                    # blanks any inherited cmux --require shim
 ]
+$(session_block "$HOME/.claude")
 EOF
     echo "  CLAUDE_CONFIG_DIR=(default; omitted/unset)"
   else
@@ -159,6 +177,7 @@ environment = [
   "AGENT_OF_EMPIRES_PROFILE=$name",   # self-reference so nested aoe spawns inherit the account
   "NODE_OPTIONS=",                     # blanks any inherited cmux --require shim
 ]
+$(session_block "$cfgdir")
 EOF
     echo "  CLAUDE_CONFIG_DIR=$cfgdir"
     [ -d "$cfgdir" ] || echo "  WARNING: $cfgdir does not exist — that account is not set up on this machine yet." >&2

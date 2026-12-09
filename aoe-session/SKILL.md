@@ -21,8 +21,10 @@ A profile's `config.toml` `environment` list is injected onto the host agent's l
 
 | Profile | CLAUDE_CONFIG_DIR | Remote control |
 |---|---|---|
-| `personal` | `/Users/tom/.claude-personal` | allowed → pass `--remote-control` |
-| `work` | *(unset — default account)* | disabled (`policy-limits.json`) → omit `--remote-control` |
+| `personal` | `/Users/tom/.claude-personal` | allowed → launch through `aoe-claude-rc.sh` |
+| `work` | *(unset — default account)* | allowed → launch through `aoe-claude-rc.sh` |
+
+Decide per launch from `policy-limits.json` (see "Resolve the profile"), not from this table: an account's policy can change.
 
 ```toml
 # ~/.agent-of-empires/profiles/personal/config.toml
@@ -80,7 +82,21 @@ aoe 1.20+ refuses to launch any host session until agent hooks are approved: `ao
 
 Precedence: explicit `--profile <name>` → else `$AGENT_OF_EMPIRES_PROFILE` if set (auto when the *launching* session was itself AoE-started, via the self-reference above) → else match the launching session's config against each profile's `config.toml`: a profile with a **non-empty** `CLAUDE_CONFIG_DIR` matches when it equals `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`; a profile with **no** `CLAUDE_CONFIG_DIR` entry is the **default-config account** and matches when the launching session also has no `CLAUDE_CONFIG_DIR` set (`${CLAUDE_CONFIG_DIR:-}` empty). No match → tell the user to create a profile (setup above). On a single-account default-config host this resolves to that one profile.
 
-`allow_remote` = `restrictions.allow_remote_control.allowed` from `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/policy-limits.json` (true when the file is absent). Pass Claude's native `--remote-control` **only when `allow_remote`**.
+`allow_remote` = `restrictions.allow_remote_control.allowed` from `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/policy-limits.json` (true when the file is absent). Turn Remote Control on **only when `allow_remote`**, and only through the wrapper (next section).
+
+## Remote Control: through the wrapper, never `--extra-args`
+
+**Never pass `--remote-control` (or any other Claude flag) in `--extra-args`.** aoe refuses to track or pin the conversation of a session whose extra args hold a flag it does not recognise (`argument --remote-control is not supported for a managed claude conversation`; `--name` and `--remote-control-session-name-prefix` are refused the same way, and sessions launched with `--extra-args "… --resume <id>"` record no conversation ID either). Such a session records no conversation ID, so every restart by aoe — a crash, a daemon restart, `aoe session restart` — brings it back as a **fresh conversation**, with the old one stranded on disk. Verified across 35 sessions: every one launched with `--extra-args "--remote-control …"` had no conversation ID, every one without had one.
+
+Instead launch Claude through `aoe-claude-rc.sh` (in this skill dir) as the command override:
+
+```sh
+rc_wrapper="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/aoe-session/aoe-claude-rc.sh"
+```
+
+The wrapper looks up the session's title from `AOE_INSTANCE_ID` and runs `claude --remote-control "<title>" "$@"`, so the Remote Control name stays the aoe title and aoe's own `--session-id`/`--resume` arguments pass through. aoe accepts a wrapper only when the profile declares what it runs: `setup-profiles.sh` writes `[session] agent_execution_as = { "claude" = "claude" }` and `agent_config_dir = { "claude" = "<the account's config dir>" }` into each profile (both are maps keyed by the tool, `claude`; a plain string makes aoe reject the **whole** profile config and fall back to defaults). Declaring the config dir does not export `CLAUDE_CONFIG_DIR`: verified, a default-account session still runs with it unset. Verified end-to-end (aoe 1.21.0, Claude Code 2.1.340): the session records its conversation ID on start, Remote Control connects under the title, and `aoe session restart` resumes the same conversation with Remote Control still on.
+
+To change an existing session that has `--remote-control` in its extra args, rebuild it: find its conversation (the `~/.claude/sessions/<pid>.json` registry maps a running Claude's tmux pane `aoe_<title>_<idprefix>` to its `sessionId`; for a stopped one, take the transcript that started when aoe created or last started the session), rename the old session, `aoe add` a new one with the wrapper, `aoe session set-session-id` it, start it, then trash the old one. Trashing a session kills its tmux pane, so do that last, and never from inside the session being trashed.
 
 ## Group (= base repo)
 
@@ -109,8 +125,9 @@ Keep titles short (they become the tmux session `aoe_<title>_<idprefix>`, with l
 ## Launch — new session
 
 ```sh
-id=$(aoe add "<dir>" -t "<title>" -p "<profile>" -g "<group>" --cmd claude \
-  ${allow_remote:+--extra-args "--remote-control <title>"} | awk '$1 == "ID:" { print $2 }')   # ONLY when allow_remote; -g = base repo (see "Group")
+rc=(); [ -n "$allow_remote" ] && rc=(--cmd-override "$rc_wrapper")   # see "Remote Control"; an array, because zsh does not split ${x:+…} into words
+id=$(aoe add "<dir>" -t "<title>" -p "<profile>" -g "<group>" --cmd claude "${rc[@]}" \
+  | awk '$1 == "ID:" { print $2 }')                                   # -g = base repo (see "Group")
 aoe session start "$id" -p "<profile>"                          # detached, exit 0 (do NOT use -l: it attaches a TTY and errors headless)
 tmux_sess=$(tmux ls -F '#S' | grep -- "_${id:0:8}\$")           # never build it from the title (see below)
 # deliver the warmup/initial prompt as a real message (NOT via --extra-args, which is whitespace-split into argv):
@@ -130,11 +147,12 @@ aoe session start "<title-or-id>" -p "<profile>"
 ```
 Or pin a known session id onto a session you create:
 ```sh
-aoe add "<cwd>" -t "<title>" -p "<profile>" -g "<group>" --cmd claude ${allow_remote:+--extra-args "--remote-control <title>"}
-aoe session set-session-id "<title>" "<session-id>" -p "<profile>"   # pin the resume target
-aoe session start "<title>" -p "<profile>"
+rc=(); [ -n "$allow_remote" ] && rc=(--cmd-override "$rc_wrapper")   # see "Remote Control"
+id=$(aoe add "<cwd>" -t "<title>" -p "<profile>" -g "<group>" --cmd claude "${rc[@]}" | awk '$1 == "ID:" { print $2 }')
+aoe session set-session-id "$id" "<session-id>" -p "<profile>"   # pin the resume target
+aoe session start "$id" -p "<profile>"
 ```
-(Passing `--extra-args "--resume <id>"` also works, but AoE appends its own `--session-id`, so `import`/`set-session-id` are cleaner.)
+Do **not** pass `--extra-args "--resume <id>"`: it resumes once, but aoe then tracks nothing, so the session is lost on its next restart (see "Remote Control"). `aoe session import` creates plain `claude` sessions; to give one Remote Control, use the `aoe add` form above.
 
 ## Nesting from within a session
 
@@ -146,4 +164,4 @@ Report: profile (account) + dashboard URL (`aoe url`); the title + `ID:` + backi
 
 ## Proven end-to-end
 
-Real `claude --remote-control` under AoE: personal profile → `CLAUDE_CONFIG_DIR=/Users/tom/.claude-personal` + live `claude.ai/code` bridge; work profile → `CLAUDE_CONFIG_DIR=/Users/tom/.claude` + no `--remote-control`, no bridge. `aoe send` delivers a prompt reliably once past the trust prompt.
+Real `claude --remote-control` under AoE, launched through `aoe-claude-rc.sh`: work profile → `CLAUDE_CONFIG_DIR` unset + live `claude.ai/code` bridge + conversation ID recorded and resumed across `aoe session restart` (verified 2026-12-09); personal profile → `CLAUDE_CONFIG_DIR=/Users/tom/.claude-personal` + live bridge. `aoe send` delivers a prompt reliably once past the trust prompt.
